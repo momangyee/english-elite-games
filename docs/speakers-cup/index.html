@@ -73,7 +73,7 @@ dialog{padding:0;border:1px solid #3e5270;border-radius:18px;width:min(840px,cal
 'use strict';
 const $=id=>document.getElementById(id), KEY=$('exportConfig').dataset.storageKey||'elite-speakers-cup-v1';
 const topics=[
-['If you had a magic wand, what would you change in the world?','Think about a problem, your solution and who it would help.','If you could become an animal for one day, what would you do? Why?','Think about its abilities and an adventure you could have.'],
+['If you could start a new school club, what would it be? Why?','Explain what members would do and how the club would help pupils.','If you could plan a special class trip, where would you go? Why?','Describe what your class would do there and what everyone could learn.'],
 ['Should students have homework every day?','Give your opinion, one reason and an example.','Which is better: learning from books or learning from videos?','Compare the two and explain your choice.'],
 ['What should families consider before adopting a pet?','Think about time, space and responsibility.','How can our school help abandoned animals?','Suggest an activity and explain how students could help.'],
 ['If you could invent something to help people, what would it be?','Who would use it? How would it make life easier?','If you were the principal for a day, what would you change?','Explain your idea and how students would benefit.'],
@@ -82,7 +82,23 @@ const topics=[
 ];
 const defaults={version:1,title:'English Speaking Stars',school:'English Elite Class · 啟迪拔尖班',prep:30,speech:60,matches:topics.map((t,i)=>({round:i===5?'Final · Speak with confidence':'Round '+(i+1)+' · Speaking on the spot',a:{name:'Speaker A'+(i+1),school:'Primary 6 · English Elite Class',question:t[0],hint:t[1]},b:{name:'Speaker B'+(i+1),school:'Primary 6 · English Elite Class',question:t[2],hint:t[3]}}))};
 function valid(c){return c&&c.version===1&&typeof c.title==='string'&&c.title.trim()&&c.title.length<=100&&typeof c.school==='string'&&c.school.length<=140&&Number.isInteger(c.prep)&&c.prep>=1&&c.prep<=3600&&Number.isInteger(c.speech)&&c.speech>=1&&c.speech<=3600&&Array.isArray(c.matches)&&c.matches.length>0&&c.matches.length<=200&&c.matches.every(m=>m&&typeof m.round==='string'&&m.round.trim()&&m.round.length<=100&&['a','b'].every(k=>m[k]&&['name','school','question','hint'].every(p=>typeof m[k][p]==='string')&&m[k].name.trim()&&m[k].question.trim()&&m[k].name.length<=100&&m[k].school.length<=140&&m[k].question.length<=1000&&m[k].hint.length<=500));}
-function readConfig(text){try{const value=JSON.parse(text);if(!valid(value))return null;if(value.title==='Young English Speakers Cup')value.title='English Speaking Stars';return value;}catch{return null;}}
+function readConfig(text){
+  try{
+    const value=JSON.parse(text);if(!valid(value))return null;
+    if(value.title==='Young English Speakers Cup')value.title='English Speaking Stars';
+    const first=value.matches[0];
+    const previous=[
+      ['a','If you had a magic wand, what would you change in the world?','Think about a problem, your solution and who it would help.',0],
+      ['b','If you could become an animal for one day, what would you do? Why?','Think about its abilities and an adventure you could have.',2]
+    ];
+    previous.forEach(([speaker,question,hint,index])=>{
+      if(first[speaker].question!==question)return;
+      first[speaker].question=topics[0][index];
+      if(first[speaker].hint===hint)first[speaker].hint=topics[0][index+1];
+    });
+    return value;
+  }catch{return null;}
+}
 let config=readConfig($('exportConfig').textContent)||structuredClone(defaults);try{config=readConfig(localStorage.getItem(KEY))||config;}catch{}
 const phaseOrder=['prepA','a','prepB','b'];
 let matchIndex=0,phase='prepA',remaining=config.prep,running=false,deadline=0,interval=null,audioContext=null,toastTimeout,draft=null,editIndex=0;

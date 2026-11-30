@@ -112,6 +112,26 @@ const defaults = boot().state().config;
 const configured = (title, extra = {}) => ({ ...structuredClone(defaults), title, ...extra });
 const OLD_DEFAULT_TITLE = 'Young English Speakers Cup';
 const DEFAULT_TITLE = 'English Speaking Stars';
+const LEGACY_FIRST_TOPICS = {
+  a: {
+    question: 'If you had a magic wand, what would you change in the world?',
+    hint: 'Think about a problem, your solution and who it would help.',
+  },
+  b: {
+    question: 'If you could become an animal for one day, what would you do? Why?',
+    hint: 'Think about its abilities and an adventure you could have.',
+  },
+};
+const NEW_FIRST_TOPICS = {
+  a: {
+    question: 'If you could start a new school club, what would it be? Why?',
+    hint: 'Explain what members would do and how the club would help pupils.',
+  },
+  b: {
+    question: 'If you could plan a special class trip, where would you go? Why?',
+    hint: 'Describe what your class would do there and what everyone could learn.',
+  },
+};
 
 function distinctTopics() {
   const config = configured('Sequential speaking test', { prep: 10, speech: 20 });
@@ -168,6 +188,41 @@ test('title migration preserves custom titles, including titles containing the f
     const offline = boot({ embedded: previous, storageKey: OFFLINE_KEY });
     assert.deepEqual(online.state().config, previous);
     assert.deepEqual(offline.state().config, previous);
+  }
+});
+
+test('legacy first-match topics migrate online and offline while preserving names, timing and later rounds', () => {
+  const previous = configured('Custom school event', { prep: 23, speech: 71 });
+  for (const speaker of ['a', 'b']) {
+    Object.assign(previous.matches[0][speaker], LEGACY_FIRST_TOPICS[speaker], { name: 'Custom ' + speaker });
+    Object.assign(previous.matches[1][speaker], LEGACY_FIRST_TOPICS[speaker]);
+  }
+  const expected = structuredClone(previous);
+  for (const speaker of ['a', 'b']) Object.assign(expected.matches[0][speaker], NEW_FIRST_TOPICS[speaker]);
+  for (const app of [
+    boot({ saved: new Map([[ONLINE_KEY, JSON.stringify(previous)]]) }),
+    boot({ embedded: previous, storageKey: OFFLINE_KEY }),
+  ]) {
+    assert.deepEqual(app.state().config, expected);
+    assertCurrentSpeaker(app, 'A');
+    app.key('3');
+    assertCurrentSpeaker(app, 'B');
+  }
+});
+
+test('first-match topic migration preserves custom hints and fully customized questions', () => {
+  for (const customQuestions of [false, true]) {
+    const previous = configured('Teacher-authored prompts');
+    for (const speaker of ['a', 'b']) {
+      previous.matches[0][speaker].question = customQuestions ? 'Teacher question ' + speaker : LEGACY_FIRST_TOPICS[speaker].question;
+      previous.matches[0][speaker].hint = 'Teacher hint ' + speaker;
+    }
+    const expected = structuredClone(previous);
+    if (!customQuestions) for (const speaker of ['a', 'b']) expected.matches[0][speaker].question = NEW_FIRST_TOPICS[speaker].question;
+    for (const app of [
+      boot({ saved: new Map([[ONLINE_KEY, JSON.stringify(previous)]]) }),
+      boot({ embedded: previous, storageKey: OFFLINE_KEY }),
+    ]) assert.deepEqual(app.state().config, expected);
   }
 });
 
