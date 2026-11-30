@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071b32">
+  <meta name="description" content="P6 English team quiz: choose a challenge, write your answer, and buzz together.">
+  <title>English Buzz! · P6 Elite</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="English Buzz home"><span class="brand-icon" aria-hidden="true">B<span>!</span></span><span>ENGLISH <strong>BUZZ!</strong><small>P6 English Elite Class</small></span></a>
+    <nav aria-label="Game controls" id="hostNav" hidden><button class="button quiet" id="joinInfo">Join game</button><button class="button quiet" id="settingsBtn">Teams &amp; rules</button><button class="button quiet" id="fullscreenBtn">Full screen</button></nav>
+    <div class="connection" id="connection" role="status">Ready to play</div>
+  </header>
+
+  <main id="welcome" class="welcome">
+    <section class="welcome-copy">
+      <div class="eyebrow"><span></span> FIVE CATEGORIES. ONE WINNING TEAM.</div>
+      <h1>Big ideas.<br>Quick buzzers.<br><em>Brilliant English.</em></h1>
+      <p class="intro">Choose your challenge, write your answer, then race for the buzzer. Twenty questions. Four teams. Every point counts.</p>
+      <div class="welcome-actions"><button id="createBtn" class="button primary large">Host a game</button><a href="?join" class="button secondary large">Join on a tablet</a></div>
+      <p class="caption">Teacher projects the board. Each group joins with one tablet.</p>
+      <p id="welcomeError" class="error" role="alert" hidden></p>
+      <div class="resume-box" id="resumeBox" hidden><span>A game is saved on this browser.</span><button class="button secondary" id="resumeBtn">Resume game</button></div>
+    </section>
+    <section class="welcome-board" aria-label="Quiz categories and point values">
+      <div class="mini-heading"><span>THE CHALLENGE BOARD</span><b>20 questions</b></div>
+      <div class="sample-grid" id="sampleGrid"></div>
+      <div class="welcome-note"><span class="spark" aria-hidden="true">✦</span><span>Write it. Buzz it. Say it.<small>Pronunciation answers must be spoken aloud too.</small></span></div>
+    </section>
+  </main>
+
+  <main id="hostView" class="host-view" hidden>
+    <section class="game-heading"><div><div class="eyebrow">P6 ENGLISH CHALLENGE</div><h1>Choose your challenge<span>.</span></h1></div><div class="room-chip"><span>JOIN AT <strong id="joinHostName"></strong></span><b id="roomCode">—</b><button class="text-button" id="copyJoin">Copy join link</button></div></section>
+    <section id="scores" class="scores" aria-label="Team scores"></section>
+    <div class="board-meta"><p><strong id="remaining">20</strong> challenges left <span>·</span> <span id="gameHint">Choose a category and a point value.</span></p><button id="resumeQuestion" class="button primary" hidden>Resume question</button></div>
+    <section class="board-scroll" aria-label="Challenge board"><div id="board" class="board"></div></section>
+    <footer class="game-footer"><span><b>How to play</b> Discuss &amp; write. Wait for “Buzz now”. First buzz gets the answer.</span><button class="text-button danger" id="resetBtn">New match</button></footer>
+    <section id="results" class="results" aria-live="polite" hidden></section>
+  </main>
+
+  <main id="joinView" class="join-view" hidden>
+    <section id="joinFormCard" class="join-card">
+      <div class="round-bell" aria-hidden="true">B!</div><div class="eyebrow">YOUR TEAM'S BUZZER</div><h1>Ready, team?</h1><p>Enter the code on your teacher's screen.</p>
+      <form id="joinForm"><label for="codeInput">Game code</label><input id="codeInput" name="code" autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="000000"><label for="teamSelect">Your group</label><div class="select-wrap"><select id="teamSelect" name="team"><option value="0">Group 1</option><option value="1">Group 2</option><option value="2">Group 3</option><option value="3">Group 4</option></select></div><button type="submit" id="joinBtn" class="button primary large">Join game</button></form>
+      <p id="joinError" class="error" role="alert" hidden></p><a class="text-link" href="/">Teacher? Open the host board</a>
+    </section>
+    <section id="buzzerCard" class="buzzer-card" hidden>
+      <div class="player-top"><div><span id="playerRoom" class="eyebrow"></span><h1 id="playerTeam">Group 1</h1></div><div class="player-score"><span>YOUR SCORE</span><strong id="playerScore">0</strong></div></div>
+      <div class="player-question"><div class="eyebrow" id="playerCategory">THE NEXT CHALLENGE IS COMING</div><p id="playerPrompt">Look at your teacher's screen.</p><p class="player-instruction" id="playerInstruction"></p></div>
+      <p id="playerStatus" class="player-status" role="status">Waiting for your teacher…</p>
+      <button id="bigBuzz" class="big-buzz" disabled><span>BUZZ!</span><small id="buzzHint">Wait for “Buzz now”</small></button>
+      <div id="playerAnswer" class="player-answer" hidden><span>THE ANSWER</span><p></p></div>
+      <button id="leaveBtn" class="text-button">Change group or game</button>
+    </section>
+  </main>
+
+  <dialog id="questionDialog" class="question-dialog" aria-labelledby="questionTitle">
+    <div class="question-top"><div><span id="questionCategory" class="eyebrow"></span><b id="questionPoints" class="question-points"></b></div><button class="button quiet" id="backToBoard">Board</button></div>
+    <section class="question-content"><div id="questionPhase" class="phase-pill">DISCUSS &amp; WRITE</div><p id="questionInstruction" class="question-instruction"></p><h2 id="questionTitle"></h2></section>
+    <div id="buzzStatus" class="buzz-status" aria-live="polite"></div>
+    <div id="keyboardBuzzers" class="keyboard-buzzers" aria-label="Teacher backup buzzers"></div>
+    <section id="answerPanel" class="answer-panel" hidden><div class="eyebrow">THE ANSWER</div><p id="answerText"></p></section>
+    <div class="question-controls"><div class="primary-controls"><button id="openBuzzBtn" class="button primary">Open buzzers</button><button id="correctBtn" class="button correct" hidden>Correct! Award points</button><button id="wrongBtn" class="button secondary" hidden>Wrong · let others try</button><button id="revealBtn" class="button secondary">Show answer</button></div><button id="finishBtn" class="button quiet">Finish without points</button></div>
+    <p class="question-footnote">No points deducted. Tablet buzzers share the same game. Keyboard 1–4 is a teacher backup.</p>
+  </dialog>
+
+  <dialog id="infoDialog" class="utility-dialog" aria-labelledby="infoTitle"><button class="close-dialog" data-close="infoDialog" aria-label="Close">×</button><div class="eyebrow">ONE TABLET PER GROUP</div><h2 id="infoTitle">Join the game</h2><p>Open this address on each tablet and enter the game code.</p><div class="join-url" id="joinUrl"></div><div class="large-code" id="largeCode"></div><button id="copyJoin2" class="button primary">Copy join link</button><p class="caption">Choose your own group. Keep the teacher's host page on this computer.</p></dialog>
+
+  <dialog id="settingsDialog" class="utility-dialog" aria-labelledby="settingsTitle"><button class="close-dialog" data-close="settingsDialog" aria-label="Close">×</button><div class="eyebrow">GET YOUR TEAMS READY</div><h2 id="settingsTitle">Teams &amp; rules</h2><form id="teamForm"><label for="groupCount">Number of groups</label><div class="select-wrap"><select id="groupCount"><option value="4">4 groups</option><option value="3">3 groups</option></select></div><div id="teamNames" class="team-names"></div><button type="submit" class="button primary">Save teams</button></form><div class="rules"><b>The rules</b><ol><li>Pick a category and a point value.</li><li>Discuss and write before buzzing.</li><li>Wait until the teacher opens the buzzers.</li><li>Correct: win the question's points. Wrong: another group can try.</li><li>No points deducted. Highest score wins!</li></ol></div></dialog>
+
+  <dialog id="resetDialog" class="utility-dialog" aria-labelledby="resetTitle"><div class="eyebrow">START FRESH</div><h2 id="resetTitle">Start a new match?</h2><p>This clears all scores and opens all 20 questions again. Your group names stay the same.</p><div class="dialog-actions"><button class="button secondary" data-close="resetDialog">Keep playing</button><button id="confirmReset" class="button primary">Yes, start a new match</button></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

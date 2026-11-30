@@ -1,0 +1,22 @@
+[
+  {"id":"spelling-100","category":"Spelling","value":100,"prompt":"Unscramble: t o r a c","instruction":"A person who performs in films.","answer":"actor"},
+  {"id":"spelling-200","category":"Spelling","value":200,"prompt":"Complete: c _ _ r _ g _","instruction":"Firefighters need this to rescue people.","answer":"courage"},
+  {"id":"spelling-300","category":"Spelling","value":300,"prompt":"Correct the spelling: acheivement","instruction":"Write the whole word.","answer":"achievement"},
+  {"id":"spelling-400","category":"Spelling","value":400,"prompt":"Spell the word meaning “someone\nwho starts and runs a business”.","instruction":"The word begins with e.","answer":"entrepreneur"},
+  {"id":"pronunciation-100","category":"Pronunciation","value":100,"prompt":"food     moon     book     school","instruction":"Which word has a different vowel sound? Say it aloud.","answer":"book\n/ʊ/ compared with /uː/"},
+  {"id":"pronunciation-200","category":"Pronunciation","value":200,"prompt":"wanted     visited     watched     needed","instruction":"Which word has a different -ed ending? Say it aloud.","answer":"watched\n/t/ compared with /ɪd/"},
+  {"id":"pronunciation-300","category":"Pronunciation","value":300,"prompt":"chef     chair     cheese     child","instruction":"Which word has a different ch sound? Say it aloud.","answer":"chef\n/ʃ/ compared with /tʃ/"},
+  {"id":"pronunciation-400","category":"Pronunciation","value":400,"prompt":"photographer","instruction":"Say the word aloud and identify the stressed syllable.","answer":"pho-TOG-ra-pher\nStress the second syllable."},
+  {"id":"grammar-100","category":"Grammar","value":100,"prompt":"My brother usually _____ (watch)\nadventure films at weekends.","instruction":"Write the correct verb form.","answer":"watches"},
+  {"id":"grammar-200","category":"Grammar","value":200,"prompt":"If I _____ you,\nI would tell the truth.","instruction":"Complete the sentence.","answer":"were"},
+  {"id":"grammar-300","category":"Grammar","value":300,"prompt":"This is the actor _____ won the award.","instruction":"Choose: who / which / where","answer":"who"},
+  {"id":"grammar-400","category":"Grammar","value":400,"prompt":"I started learning English five years ago.\nI _____ English for five years.","instruction":"Rewrite using the present perfect tense.","answer":"have learnt / have learned\nAlso accept: have been learning"},
+  {"id":"parts-of-speech-100","category":"Parts of speech","value":100,"prompt":"The brave firefighter rescued a child.","instruction":"What part of speech is “brave”?","answer":"Adjective"},
+  {"id":"parts-of-speech-200","category":"Parts of speech","value":200,"prompt":"Dorothy carefully opened the door.","instruction":"What part of speech is “carefully”?","answer":"Adverb"},
+  {"id":"parts-of-speech-300","category":"Parts of speech","value":300,"prompt":"Her kindness inspired the children.","instruction":"What part of speech is “kindness”?","answer":"Noun"},
+  {"id":"parts-of-speech-400","category":"Parts of speech","value":400,"prompt":"We watched a film after lunch.","instruction":"Identify the part of speech of EACH word:\n“watched” and “after”.","answer":"watched: verb\nafter: preposition"},
+  {"id":"proofreading-100","category":"Proofreading","value":100,"prompt":"He doesn't afraid of insects.","instruction":"Correct ONE mistake. Write the whole sentence.","answer":"He isn't afraid of insects."},
+  {"id":"proofreading-200","category":"Proofreading","value":200,"prompt":"Yesterday, Dorothy meet a lion\nwhich wanted to be bravery.","instruction":"Correct TWO mistakes. Write the whole sentence.","answer":"Yesterday, Dorothy met a lion\nwhich wanted to be brave."},
+  {"id":"proofreading-300","category":"Proofreading","value":300,"prompt":"My family and me was excited\nabout the trip.","instruction":"Correct TWO mistakes. Write the whole sentence.","answer":"My family and I were excited\nabout the trip."},
+  {"id":"proofreading-400","category":"Proofreading","value":400,"prompt":"Although the film was bored,\nbut we watch it until the end.","instruction":"Correct THREE mistakes. Write the whole sentence.","answer":"Although the film was boring,\nwe watched it until the end.\nAlso accept: The film was boring,\nbut we watched it until the end."}
+]
