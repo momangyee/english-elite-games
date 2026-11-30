@@ -48,7 +48,7 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
   }
   elements.get('exportConfig').textContent = JSON.stringify(embedded);
   if (storageKey) elements.get('exportConfig').dataset.storageKey = storageKey;
-  const phases = ['prep', 'a', 'b'].map(phase => {
+  const phases = ['prepA', 'a', 'prepB', 'b'].map(phase => {
     const button = element('phase-' + phase, 'BUTTON');
     button.dataset.phase = phase;
     return button;
@@ -110,6 +110,164 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
 
 const defaults = boot().state().config;
 const configured = (title, extra = {}) => ({ ...structuredClone(defaults), title, ...extra });
+const OLD_DEFAULT_TITLE = 'Young English Speakers Cup';
+const DEFAULT_TITLE = 'English Speaking Stars';
+
+function distinctTopics() {
+  const config = configured('Sequential speaking test', { prep: 10, speech: 20 });
+  config.matches = config.matches.slice(0, 2).map((match, index) => ({
+    ...match,
+    a: { ...match.a, question: `A question marker ${index}`, hint: `A hint marker ${index}` },
+    b: { ...match.b, question: `B question marker ${index}`, hint: `B hint marker ${index}` },
+  }));
+  return config;
+}
+
+function assertCurrentSpeaker(app, speaker) {
+  const current = speaker.toLowerCase();
+  const waiting = current === 'a' ? 'b' : 'a';
+  const currentSuffix = current.toUpperCase();
+  const waitingSuffix = waiting.toUpperCase();
+  const match = app.state().config.matches[app.state().matchIndex];
+  assert.equal(app.elements.get('speaker' + currentSuffix).hidden, false, 'Current speaker stage is visible');
+  assert.equal(app.elements.get('speaker' + waitingSuffix).hidden, true, 'Waiting speaker stage is hidden');
+  assert.equal(app.elements.get('question' + currentSuffix).textContent, match[current].question);
+  assert.equal(app.elements.get('hint' + currentSuffix).textContent, match[current].hint);
+  assert.equal(app.elements.get('question' + waitingSuffix).textContent, '', 'Waiting question is removed from the display');
+  assert.equal(app.elements.get('hint' + waitingSuffix).textContent, '', 'Waiting hint is removed from the display');
+  for (const element of app.elements.values()) {
+    for (const attribute of ['aria-label', 'aria-description', 'aria-valuetext', 'title']) {
+      const accessibleText = element.attributes[attribute] || '';
+      assert.ok(!accessibleText.includes(match[waiting].question), `${attribute} must not disclose the waiting question`);
+      assert.ok(!accessibleText.includes(match[waiting].hint), `${attribute} must not disclose the waiting hint`);
+    }
+  }
+}
+
+test('fresh startup uses English Speaking Stars as the default title', () => {
+  const app = boot();
+  assert.equal(app.state().config.title, DEFAULT_TITLE);
+  assert.equal(app.elements.get('eventTitle').textContent, DEFAULT_TITLE);
+});
+
+test('the exact former default title migrates in saved online and embedded offline settings', () => {
+  const previous = configured(OLD_DEFAULT_TITLE, { prep: 17, speech: 43 });
+  const expected = { ...structuredClone(previous), title: DEFAULT_TITLE };
+  const online = boot({ saved: new Map([[ONLINE_KEY, JSON.stringify(previous)]]) });
+  const offline = boot({ embedded: previous, storageKey: OFFLINE_KEY });
+  for (const app of [online, offline]) {
+    assert.deepEqual(app.state().config, expected, 'Migration preserves the configured matches and durations');
+    assert.equal(app.elements.get('eventTitle').textContent, DEFAULT_TITLE);
+  }
+});
+
+test('title migration preserves custom titles, including titles containing the former default', () => {
+  for (const title of ['Classroom Speaking Challenge', OLD_DEFAULT_TITLE + ' — Class 6A']) {
+    const previous = configured(title);
+    const online = boot({ saved: new Map([[ONLINE_KEY, JSON.stringify(previous)]]) });
+    const offline = boot({ embedded: previous, storageKey: OFFLINE_KEY });
+    assert.deepEqual(online.state().config, previous);
+    assert.deepEqual(offline.state().config, previous);
+  }
+});
+
+test('four sequential phases use preparation and speech durations for their respective speakers', () => {
+  const app = boot({ embedded: configured('Phase durations', { prep: 17, speech: 43 }) });
+  assert.equal(app.state().phase, 'prepA');
+  assert.equal(app.state().remaining, 17);
+  for (const [key, phase, seconds] of [['2', 'a', 43], ['3', 'prepB', 17], ['4', 'b', 43], ['1', 'prepA', 17]]) {
+    assert.equal(app.key(key), true);
+    assert.equal(app.state().phase, phase);
+    assert.equal(app.state().remaining, seconds);
+    assert.equal(app.state().running, false);
+  }
+});
+
+test('B stays concealed throughout A preparation and speech, including pause, reset and expiry', () => {
+  const app = boot({ embedded: distinctTopics() });
+  for (const [key, phase, duration] of [['1', 'prepA', 10], ['2', 'a', 20]]) {
+    app.key(key);
+    assert.equal(app.state().phase, phase);
+    assertCurrentSpeaker(app, 'A');
+    app.elements.get('start').onclick();
+    app.advance(2500);
+    assertCurrentSpeaker(app, 'A');
+    app.elements.get('start').onclick();
+    app.advance(30000);
+    assert.equal(app.state().running, false);
+    assertCurrentSpeaker(app, 'A');
+    app.key('r');
+    assert.equal(app.state().remaining, duration);
+    assertCurrentSpeaker(app, 'A');
+    app.elements.get('start').onclick();
+    app.advance(duration * 1000);
+    assert.equal(app.state().remaining, 0);
+    assert.equal(app.state().running, false);
+    assert.equal(app.state().phase, phase, 'Expiry does not reveal the next speaker');
+    assertCurrentSpeaker(app, 'A');
+  }
+  assert.equal(app.bellCount(), 2);
+});
+
+test('B preparation reveals B and conceals A, and B speech keeps the same topic', () => {
+  const app = boot({ embedded: distinctTopics() });
+  app.key('3');
+  assert.equal(app.state().phase, 'prepB');
+  assertCurrentSpeaker(app, 'B');
+  app.elements.get('start').onclick();
+  app.advance(10000);
+  assert.equal(app.state().phase, 'prepB');
+  assertCurrentSpeaker(app, 'B');
+  app.key('4');
+  assert.equal(app.state().phase, 'b');
+  assert.equal(app.state().remaining, 20);
+  assertCurrentSpeaker(app, 'B');
+  app.elements.get('start').onclick();
+  app.advance(20000);
+  assert.equal(app.state().phase, 'b');
+  assertCurrentSpeaker(app, 'B');
+});
+
+test('moving forward or back to a match returns to A preparation and conceals B again', () => {
+  const app = boot({ embedded: distinctTopics() });
+  for (const [key, index] of [['ArrowRight', 1], ['ArrowLeft', 0]]) {
+    app.key('4');
+    app.elements.get('start').onclick();
+    app.advance(2300);
+    assertCurrentSpeaker(app, 'B');
+    app.key(key);
+    assert.equal(app.state().matchIndex, index);
+    assert.equal(app.state().phase, 'prepA');
+    assert.equal(app.state().remaining, 10);
+    assert.equal(app.state().running, false);
+    assertCurrentSpeaker(app, 'A');
+  }
+});
+
+test('the next-step button advances A preparation, A speech, B preparation, B speech, then a fresh match', () => {
+  const app = boot({ embedded: distinctTopics() });
+  assert.equal(app.state().phase, 'prepA');
+  assertCurrentSpeaker(app, 'A');
+  const nextStep = app.elements.get('nextPhase');
+  assert.equal(typeof nextStep.onclick, 'function');
+  for (const [phase, seconds, speaker, matchIndex] of [
+    ['a', 20, 'A', 0],
+    ['prepB', 10, 'B', 0],
+    ['b', 20, 'B', 0],
+    ['prepA', 10, 'A', 1],
+  ]) {
+    app.elements.get('start').onclick();
+    app.advance(1500);
+    nextStep.onclick();
+    assert.equal(app.state().phase, phase);
+    assert.equal(app.state().matchIndex, matchIndex);
+    assert.equal(app.state().remaining, seconds);
+    assert.equal(app.state().running, false, 'Advancing requires an explicit start for the next timer');
+    assertCurrentSpeaker(app, speaker);
+    app.advance(1000);
+    assert.equal(app.state().remaining, seconds, 'The previous interval cannot run the new phase timer');
+  }
+});
 
 test('online startup restores saved configuration', () => {
   const saved = new Map([[ONLINE_KEY, JSON.stringify(configured('Saved online'))]]);
@@ -175,7 +333,7 @@ test('pause and resume preserve the remaining time, and expiry rings once', () =
   assert.equal(app.bellCount(), 1);
   app.advance(20000);
   assert.equal(app.bellCount(), 1);
-  assert.equal(app.elements.get('timerState').textContent, 'Time’s up!');
+  assert.equal(app.elements.get('timerState').textContent, 'Time’s up! Choose the next step.');
 });
 
 test('phase and match shortcuts work while a button has focus', () => {
@@ -186,7 +344,7 @@ test('phase and match shortcuts work while a button has focus', () => {
   assert.equal(app.state().remaining, 60);
   app.key('ArrowRight', { target });
   assert.equal(app.state().matchIndex, 1);
-  assert.equal(app.state().phase, 'prep');
+  assert.equal(app.state().phase, 'prepA');
   app.key('f', { target });
   assert.equal(app.document.body.classList.contains('presentation'), true);
 });
@@ -201,7 +359,7 @@ test('repeated shortcuts are prevented without toggling or resetting', () => {
   app.key('r', { repeat: true });
   app.key('2', { target: app.elements.get('start'), repeat: true });
   assert.equal(app.state().running, true);
-  assert.equal(app.state().phase, 'prep');
+  assert.equal(app.state().phase, 'prepA');
   assert.equal(app.state().remaining, before);
 });
 
@@ -217,8 +375,8 @@ test('Space on a focused button leaves native activation to toggle only once', (
 test('typing in settings never triggers global shortcuts', () => {
   const app = boot();
   assert.equal(app.key('2', { target: app.elements.get('editTitle') }), false);
-  assert.equal(app.state().phase, 'prep');
+  assert.equal(app.state().phase, 'prepA');
   app.elements.get('settings').onclick();
   assert.equal(app.key('2'), false);
-  assert.equal(app.state().phase, 'prep');
+  assert.equal(app.state().phase, 'prepA');
 });
