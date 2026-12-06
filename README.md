@@ -6,9 +6,11 @@ Classroom speaking and English quiz activities.
 
 Open [`docs/speakers-cup/index.html`](docs/speakers-cup/index.html) in Chrome or Edge, or use the GitHub Pages site after publishing this repository. It works as a standalone HTML file.
 
-Select **設定** to edit speakers, topics, and preparation/speech timings. Save your settings and select **投影模式** for a classroom display. The turn sequence is **A prepares → A speaks → B prepares → B speaks**. Each speaker gets a separate preparation countdown, and only the current speaker’s question and hints are displayed. B’s topic stays hidden throughout A’s preparation and speech.
+Select **設定** to edit speakers, topics, and preparation/speech timings. Save your settings and select **投影模式** for a classroom display.
 
-Press **Start timer** to begin the current step. When the bell rings, choose the next step and start its timer when ready. Use the four step buttons or keyboard shortcuts **1–4** to select a turn. **Next match** starts a fresh match at A’s preparation and hides B’s question again.
+Each match starts with a **lucky dice draw**. Select **Roll the dice**: odd numbers (1, 3, 5) put A first; even numbers (2, 4, 6) put B first. Both have an equal chance. The result shows the speaking order; select **Go to the matchup →** to enter the two-contestant stage. Both contestant cards remain side by side, with the countdown between them on classroom screens. The waiting contestant's topic and hints remain blank behind a locked placeholder.
+
+The drawn first contestant prepares and speaks, then the other contestant prepares and speaks. Press **Start timer** to begin each step. Timer expiry rings the bell and waits for the teacher; it does not reveal the next topic. Choose the next step when ready. Use the four step buttons or keyboard shortcuts **1–4**, which follow the drawn order. **Next match** and **Previous** open a fresh draw with both topics concealed. Saving settings also returns to the draw.
 
 Settings are saved in the current browser. Use the export/import buttons to move them between computers. The app also provides an offline HTML download.
 

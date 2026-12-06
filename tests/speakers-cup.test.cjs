@@ -29,6 +29,7 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
   const handlers = new Map();
   const elements = new Map();
   const intervals = new Map();
+  const timeouts = new Map();
   let now = 0;
   let timerId = 0;
   function element(id, tagName = 'DIV') {
@@ -39,6 +40,7 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
       addEventListener(name, fn) { this[name] = fn; },
       showModal() { this.open = true; },
       close() { this.open = false; },
+      focus() {},
       closest(selector) { return selector === 'button' && this.tagName === 'BUTTON' ? this : null; },
       reportValidity: () => true,
     };
@@ -66,7 +68,7 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
     addEventListener(name, fn) { handlers.set(name, fn); },
   };
   const context = vm.createContext({
-    document, structuredClone, console,
+    document, structuredClone, console, Blob,
     window: {},
     performance: { now: () => now },
     localStorage: {
@@ -81,8 +83,8 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
     },
     setInterval(fn, ms) { const id = ++timerId; intervals.set(id, { fn, ms }); return id; },
     clearInterval(id) { intervals.delete(id); },
-    setTimeout() { return ++timerId; },
-    clearTimeout() {},
+    setTimeout(fn, ms = 0) { const id = ++timerId; timeouts.set(id, { fn, at: now + ms }); return id; },
+    clearTimeout(id) { timeouts.delete(id); },
     confirm: () => true,
     __bellCount: 0,
   });
@@ -91,9 +93,16 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
   return {
     elements, phases, saved, document,
     run: code => vm.runInContext(code, context),
-    state: () => JSON.parse(vm.runInContext('JSON.stringify({config, KEY, phase, matchIndex, remaining, running, deadline})', context)),
+    state: () => JSON.parse(vm.runInContext('JSON.stringify({config, KEY, phase, phaseOrder, firstSpeaker, drawState, matchIndex, remaining, running, deadline})', context)),
+    pendingTimeouts: () => [...timeouts.values()],
     advance(ms) {
       now += ms;
+      for (const [id, timeout] of [...timeouts].sort((a, b) => a[1].at - b[1].at)) {
+        if (timeouts.has(id) && timeout.at <= now) {
+          timeouts.delete(id);
+          timeout.fn();
+        }
+      }
       // A deadline-based timer must remain correct even if a browser delays ticks.
       for (const [id, interval] of [...intervals]) {
         if (intervals.has(id)) interval.fn();
@@ -106,6 +115,32 @@ function boot({ embedded = null, storageKey, saved = new Map(), storageDenied = 
     },
     bellCount: () => context.__bellCount,
   };
+}
+
+function startMatch(app, face = 1) {
+  app.run('randomDie = () => ' + face + ';');
+  app.elements.get('rollDice').onclick();
+  app.advance(2000);
+  assert.equal(app.state().drawState, 'result');
+  app.elements.get('beginMatch').onclick();
+  assert.equal(app.state().drawState, 'done');
+  return app;
+}
+
+function bootStarted(options, face = 1) {
+  return startMatch(boot(options), face);
+}
+
+function assertConcealed(app) {
+  assert.equal(app.state().phase, null);
+  assert.equal(app.state().running, false);
+  assert.equal(app.elements.get('matchup').hidden, true);
+  assert.equal(app.elements.get('turns').hidden, true);
+  assert.equal(app.elements.get('draw').hidden, false);
+  for (const suffix of ['A', 'B']) {
+    assert.equal(app.elements.get('question' + suffix).textContent, '');
+    assert.equal(app.elements.get('hint' + suffix).textContent, '');
+  }
 }
 
 const defaults = boot().state().config;
@@ -150,7 +185,11 @@ function assertCurrentSpeaker(app, speaker) {
   const waitingSuffix = waiting.toUpperCase();
   const match = app.state().config.matches[app.state().matchIndex];
   assert.equal(app.elements.get('speaker' + currentSuffix).hidden, false, 'Current speaker stage is visible');
-  assert.equal(app.elements.get('speaker' + waitingSuffix).hidden, true, 'Waiting speaker stage is hidden');
+  assert.equal(app.elements.get('speaker' + waitingSuffix).hidden, false, 'Both contestants remain visible');
+  assert.equal(app.elements.get('topic' + currentSuffix).hidden, false, 'Current topic is visible');
+  assert.equal(app.elements.get('topic' + waitingSuffix).hidden, true, 'Waiting topic is hidden');
+  assert.equal(app.elements.get('locked' + currentSuffix).hidden, true);
+  assert.equal(app.elements.get('locked' + waitingSuffix).hidden, false);
   assert.equal(app.elements.get('question' + currentSuffix).textContent, match[current].question);
   assert.equal(app.elements.get('hint' + currentSuffix).textContent, match[current].hint);
   assert.equal(app.elements.get('question' + waitingSuffix).textContent, '', 'Waiting question is removed from the display');
@@ -168,6 +207,118 @@ test('fresh startup uses English Speaking Stars as the default title', () => {
   const app = boot();
   assert.equal(app.state().config.title, DEFAULT_TITLE);
   assert.equal(app.elements.get('eventTitle').textContent, DEFAULT_TITLE);
+  assert.equal(app.state().drawState, 'ready');
+  assert.equal(app.state().firstSpeaker, null);
+  assertConcealed(app);
+});
+
+test('ready, rolling and result screens cannot reveal topics or run a phase', () => {
+  const app = boot({ embedded: distinctTopics() });
+  app.run('randomDie = () => 2;');
+  const tryPhaseInputs = () => {
+    for (const key of [' ', '1', '2', '3', '4', 'r']) app.key(key);
+    app.elements.get('start').onclick();
+    app.elements.get('nextPhase').onclick();
+    for (const button of app.phases) button.onclick();
+    app.run("selectPhase('prepB'); advancePhase(); toggleTimer();");
+    assertConcealed(app);
+  };
+  app.elements.get('beginMatch').onclick();
+  assert.equal(app.state().drawState, 'ready');
+  tryPhaseInputs();
+  app.elements.get('rollDice').onclick();
+  assert.equal(app.state().drawState, 'rolling');
+  tryPhaseInputs();
+  app.advance(2000);
+  assert.equal(app.state().drawState, 'result');
+  assert.equal(app.state().firstSpeaker, 'b');
+  tryPhaseInputs();
+  app.elements.get('beginMatch').onclick();
+  assertCurrentSpeaker(app, 'B');
+});
+
+test('odd and even dice results create the corresponding full turn order', () => {
+  for (const face of [1, 2, 3, 4, 5, 6]) {
+    const app = bootStarted({ embedded: distinctTopics() }, face);
+    const first = face % 2 ? 'a' : 'b';
+    const second = first === 'a' ? 'b' : 'a';
+    const order = ['prep' + first.toUpperCase(), first, 'prep' + second.toUpperCase(), second];
+    assert.equal(app.state().firstSpeaker, first);
+    assert.deepEqual(app.state().phaseOrder, order);
+    assert.deepEqual(app.phases.map(button => button.dataset.phase), order);
+    assert.equal(app.elements.get('draw').hidden, true);
+    assert.equal(app.elements.get('matchup').hidden, false);
+    assert.equal(app.elements.get('turns').hidden, false);
+    for (let step = 0; step < order.length; step++) {
+      assert.equal(app.state().phase, order[step]);
+      assert.equal(app.state().remaining, step % 2 ? 20 : 10);
+      assertCurrentSpeaker(app, step < 2 ? first : second);
+      const inactive = (step < 2 ? second : first).toUpperCase();
+      assert.equal(app.elements.get('status' + inactive).textContent, step < 2 ? 'Waiting · topic hidden' : 'Listening now');
+      if (step < 3) app.elements.get('nextPhase').onclick();
+    }
+    // Numbered shortcuts track the displayed sequence even when B goes first.
+    for (let step = 0; step < order.length; step++) {
+      app.key(String(step + 1));
+      assert.equal(app.state().phase, order[step]);
+      assertCurrentSpeaker(app, step < 2 ? first : second);
+    }
+  }
+});
+
+test('a completed draw cannot be rerolled or restart an active speaking timer', () => {
+  const app = boot();
+  app.run('randomDie = () => 1;');
+  app.elements.get('rollDice').onclick();
+  app.elements.get('rollDice').onclick();
+  app.advance(2000);
+  assert.equal(app.state().firstSpeaker, 'a');
+  app.run('randomDie = () => 2;');
+  app.elements.get('rollDice').onclick();
+  app.advance(2000);
+  assert.equal(app.state().firstSpeaker, 'a');
+  app.elements.get('beginMatch').onclick();
+  app.elements.get('start').onclick();
+  app.advance(1200);
+  app.elements.get('rollDice').onclick();
+  app.elements.get('beginMatch').onclick();
+  assert.equal(app.state().phase, 'prepA');
+  assert.equal(app.state().running, true);
+  assert.ok(Math.abs(app.state().remaining - 28.8) < 0.0001);
+});
+
+test('navigating during a roll cancels its callbacks and keeps the new match concealed', () => {
+  const app = boot({ embedded: distinctTopics() });
+  app.run('randomDie = () => 2;');
+  app.elements.get('rollDice').onclick();
+  app.advance(500);
+  app.key('ArrowRight');
+  assert.equal(app.state().matchIndex, 1);
+  app.advance(10000);
+  assert.equal(app.state().drawState, 'ready');
+  assert.equal(app.state().firstSpeaker, null);
+  assertConcealed(app);
+  startMatch(app, 1);
+  assert.equal(app.state().firstSpeaker, 'a');
+  assertCurrentSpeaker(app, 'A');
+});
+
+test('saving settings during a roll cancels it and requires a fresh draw', () => {
+  const app = boot({ embedded: distinctTopics() });
+  app.run('randomDie = () => 2;');
+  app.elements.get('rollDice').onclick();
+  app.advance(500);
+  app.elements.get('settings').onclick();
+  app.elements.get('editPrep').value = '15';
+  app.elements.get('editorForm').onsubmit({ preventDefault() {} });
+  app.advance(10000);
+  assert.equal(app.state().config.prep, 15);
+  assert.equal(app.state().drawState, 'ready');
+  assert.equal(app.state().firstSpeaker, null);
+  assertConcealed(app);
+  startMatch(app, 2);
+  assert.equal(app.state().remaining, 15);
+  assertCurrentSpeaker(app, 'B');
 });
 
 test('the exact former default title migrates in saved online and embedded offline settings', () => {
@@ -204,6 +355,7 @@ test('legacy first-match topics migrate online and offline while preserving name
     boot({ embedded: previous, storageKey: OFFLINE_KEY }),
   ]) {
     assert.deepEqual(app.state().config, expected);
+    startMatch(app);
     assertCurrentSpeaker(app, 'A');
     app.key('3');
     assertCurrentSpeaker(app, 'B');
@@ -227,7 +379,7 @@ test('first-match topic migration preserves custom hints and fully customized qu
 });
 
 test('four sequential phases use preparation and speech durations for their respective speakers', () => {
-  const app = boot({ embedded: configured('Phase durations', { prep: 17, speech: 43 }) });
+  const app = bootStarted({ embedded: configured('Phase durations', { prep: 17, speech: 43 }) });
   assert.equal(app.state().phase, 'prepA');
   assert.equal(app.state().remaining, 17);
   for (const [key, phase, seconds] of [['2', 'a', 43], ['3', 'prepB', 17], ['4', 'b', 43], ['1', 'prepA', 17]]) {
@@ -238,34 +390,37 @@ test('four sequential phases use preparation and speech durations for their resp
   }
 });
 
-test('B stays concealed throughout A preparation and speech, including pause, reset and expiry', () => {
-  const app = boot({ embedded: distinctTopics() });
-  for (const [key, phase, duration] of [['1', 'prepA', 10], ['2', 'a', 20]]) {
-    app.key(key);
-    assert.equal(app.state().phase, phase);
-    assertCurrentSpeaker(app, 'A');
-    app.elements.get('start').onclick();
-    app.advance(2500);
-    assertCurrentSpeaker(app, 'A');
-    app.elements.get('start').onclick();
-    app.advance(30000);
-    assert.equal(app.state().running, false);
-    assertCurrentSpeaker(app, 'A');
-    app.key('r');
-    assert.equal(app.state().remaining, duration);
-    assertCurrentSpeaker(app, 'A');
-    app.elements.get('start').onclick();
-    app.advance(duration * 1000);
-    assert.equal(app.state().remaining, 0);
-    assert.equal(app.state().running, false);
-    assert.equal(app.state().phase, phase, 'Expiry does not reveal the next speaker');
-    assertCurrentSpeaker(app, 'A');
+test('the second topic stays concealed through either first speaker preparation, pause, reset and expiry', () => {
+  for (const face of [1, 2]) {
+    const app = bootStarted({ embedded: distinctTopics() }, face);
+    const first = face % 2 ? 'a' : 'b';
+    for (const [key, phase, duration] of [['1', 'prep' + first.toUpperCase(), 10], ['2', first, 20]]) {
+      app.key(key);
+      assert.equal(app.state().phase, phase);
+      assertCurrentSpeaker(app, first);
+      app.elements.get('start').onclick();
+      app.advance(2500);
+      assertCurrentSpeaker(app, first);
+      app.elements.get('start').onclick();
+      app.advance(30000);
+      assert.equal(app.state().running, false);
+      assertCurrentSpeaker(app, first);
+      app.key('r');
+      assert.equal(app.state().remaining, duration);
+      assertCurrentSpeaker(app, first);
+      app.elements.get('start').onclick();
+      app.advance(duration * 1000);
+      assert.equal(app.state().remaining, 0);
+      assert.equal(app.state().running, false);
+      assert.equal(app.state().phase, phase, 'Expiry does not reveal the next speaker');
+      assertCurrentSpeaker(app, first);
+    }
+    assert.equal(app.bellCount(), 2);
   }
-  assert.equal(app.bellCount(), 2);
 });
 
 test('B preparation reveals B and conceals A, and B speech keeps the same topic', () => {
-  const app = boot({ embedded: distinctTopics() });
+  const app = bootStarted({ embedded: distinctTopics() });
   app.key('3');
   assert.equal(app.state().phase, 'prepB');
   assertCurrentSpeaker(app, 'B');
@@ -283,8 +438,8 @@ test('B preparation reveals B and conceals A, and B speech keeps the same topic'
   assertCurrentSpeaker(app, 'B');
 });
 
-test('moving forward or back to a match returns to A preparation and conceals B again', () => {
-  const app = boot({ embedded: distinctTopics() });
+test('moving forward or back stops the timer and returns to a fresh concealed draw', () => {
+  const app = bootStarted({ embedded: distinctTopics() });
   for (const [key, index] of [['ArrowRight', 1], ['ArrowLeft', 0]]) {
     app.key('4');
     app.elements.get('start').onclick();
@@ -292,15 +447,16 @@ test('moving forward or back to a match returns to A preparation and conceals B 
     assertCurrentSpeaker(app, 'B');
     app.key(key);
     assert.equal(app.state().matchIndex, index);
-    assert.equal(app.state().phase, 'prepA');
+    assert.equal(app.state().firstSpeaker, null);
+    assert.equal(app.state().drawState, 'ready');
     assert.equal(app.state().remaining, 10);
-    assert.equal(app.state().running, false);
-    assertCurrentSpeaker(app, 'A');
+    assertConcealed(app);
+    startMatch(app);
   }
 });
 
-test('the next-step button advances A preparation, A speech, B preparation, B speech, then a fresh match', () => {
-  const app = boot({ embedded: distinctTopics() });
+test('the next-step button advances all four phases then opens the next match draw', () => {
+  const app = bootStarted({ embedded: distinctTopics() });
   assert.equal(app.state().phase, 'prepA');
   assertCurrentSpeaker(app, 'A');
   const nextStep = app.elements.get('nextPhase');
@@ -309,7 +465,6 @@ test('the next-step button advances A preparation, A speech, B preparation, B sp
     ['a', 20, 'A', 0],
     ['prepB', 10, 'B', 0],
     ['b', 20, 'B', 0],
-    ['prepA', 10, 'A', 1],
   ]) {
     app.elements.get('start').onclick();
     app.advance(1500);
@@ -322,6 +477,10 @@ test('the next-step button advances A preparation, A speech, B preparation, B sp
     app.advance(1000);
     assert.equal(app.state().remaining, seconds, 'The previous interval cannot run the new phase timer');
   }
+  nextStep.onclick();
+  assert.equal(app.state().matchIndex, 1);
+  assert.equal(app.state().drawState, 'ready');
+  assertConcealed(app);
 });
 
 test('online startup restores saved configuration', () => {
@@ -336,6 +495,58 @@ test('a fresh offline copy uses embedded settings and its own storage namespace'
   const app = boot({ embedded: configured('Offline handout'), storageKey: OFFLINE_KEY, saved });
   assert.equal(app.state().config.title, 'Offline handout');
   assert.equal(app.state().KEY, OFFLINE_KEY);
+});
+
+test('offline download clears the current matchup and starts at a fresh draw with edited settings', () => {
+  const app = bootStarted({ embedded: distinctTopics() }, 2);
+  app.key('2');
+  app.key('f');
+  app.elements.get('settings').onclick();
+  app.elements.get('editTitle').value = 'Offline classroom edition';
+  const copies = new Map();
+  for (const [id, source] of [...app.elements, ['body', app.document.body]]) {
+    const copy = {
+      textContent: source.textContent, hidden: source.hidden, open: source.open,
+      dataset: { ...source.dataset }, classList: classList(),
+      setAttribute(name) { this[name] = true; },
+      removeAttribute(name) { this[name] = false; },
+    };
+    for (const name of ['active', 'winner', 'rolling', 'presentation']) {
+      if (source.classList.contains(name)) copy.classList.add(name);
+    }
+    copies.set(id, copy);
+  }
+  app.document.documentElement = {
+    cloneNode() {
+      return { querySelector: selector => copies.get(selector === 'body' ? 'body' : selector.slice(1)), outerHTML: html };
+    },
+  };
+  app.run('download = (blob, name) => { globalThis.__downloadName = name; };');
+  app.elements.get('downloadApp').onclick();
+  assert.equal(app.run('globalThis.__downloadName'), 'English_Speaking_Stars_Offline.html');
+  assert.equal(JSON.parse(copies.get('exportConfig').textContent).title, 'Offline classroom edition');
+  assert.match(copies.get('exportConfig').dataset.storageKey, /^elite-speakers-cup-offline-/);
+  assert.equal(copies.get('matchup').hidden, true);
+  assert.equal(copies.get('turns').hidden, true);
+  assert.equal(copies.get('draw').hidden, false);
+  assert.equal(copies.get('beginMatch').hidden, true);
+  assert.equal(copies.get('rollDice').hidden, false);
+  assert.equal(copies.get('rollDice').disabled, false);
+  assert.equal(copies.get('diceFace').dataset.face, '1');
+  assert.equal(copies.get('editor').open, false);
+  assert.equal(copies.get('body').classList.contains('presentation'), false);
+  for (const suffix of ['A', 'B']) {
+    assert.equal(copies.get('question' + suffix).textContent, '');
+    assert.equal(copies.get('hint' + suffix).textContent, '');
+    assert.equal(copies.get('topic' + suffix).hidden, true);
+    assert.equal(copies.get('locked' + suffix).hidden, false);
+    assert.equal(copies.get('speaker' + suffix).hidden, false);
+    assert.equal(copies.get('speaker' + suffix).classList.contains('active'), false);
+    assert.equal(copies.get('draw' + suffix).classList.contains('winner'), false);
+  }
+  assert.equal(app.state().drawState, 'done', 'Export must not reset the live match');
+  assert.equal(app.state().phase, 'b');
+  assertCurrentSpeaker(app, 'B');
 });
 
 test('saving offline edits survives reload without overwriting online settings', () => {
@@ -370,7 +581,7 @@ test('null match data is rejected without throwing', () => {
 });
 
 test('pause and resume preserve the remaining time, and expiry rings once', () => {
-  const app = boot({ embedded: configured('Timer test', { prep: 10 }) });
+  const app = bootStarted({ embedded: configured('Timer test', { prep: 10 }) });
   app.elements.get('start').onclick();
   app.advance(2400);
   assert.ok(Math.abs(app.state().remaining - 7.6) < 0.0001);
@@ -392,20 +603,20 @@ test('pause and resume preserve the remaining time, and expiry rings once', () =
 });
 
 test('phase and match shortcuts work while a button has focus', () => {
-  const app = boot();
+  const app = bootStarted();
   const target = app.elements.get('start');
   assert.equal(app.key('2', { target }), true);
   assert.equal(app.state().phase, 'a');
   assert.equal(app.state().remaining, 60);
   app.key('ArrowRight', { target });
   assert.equal(app.state().matchIndex, 1);
-  assert.equal(app.state().phase, 'prepA');
+  assert.equal(app.state().phase, null);
   app.key('f', { target });
   assert.equal(app.document.body.classList.contains('presentation'), true);
 });
 
 test('repeated shortcuts are prevented without toggling or resetting', () => {
-  const app = boot();
+  const app = bootStarted();
   assert.equal(app.key(' ', { repeat: true }), true);
   assert.equal(app.state().running, false);
   app.key(' ');
@@ -419,7 +630,7 @@ test('repeated shortcuts are prevented without toggling or resetting', () => {
 });
 
 test('Space on a focused button leaves native activation to toggle only once', () => {
-  const app = boot();
+  const app = bootStarted();
   const target = app.elements.get('start');
   assert.equal(app.key(' ', { target }), false);
   assert.equal(app.state().running, false);
@@ -428,7 +639,7 @@ test('Space on a focused button leaves native activation to toggle only once', (
 });
 
 test('typing in settings never triggers global shortcuts', () => {
-  const app = boot();
+  const app = bootStarted();
   assert.equal(app.key('2', { target: app.elements.get('editTitle') }), false);
   assert.equal(app.state().phase, 'prepA');
   app.elements.get('settings').onclick();
