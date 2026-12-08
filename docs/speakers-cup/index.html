@@ -72,12 +72,13 @@ const topics=[
 ['Who do you admire most? Why?','Describe a quality you admire and give an example.','Is winning the most important part of a competition?','Think about effort, teamwork and what we can learn.'],
 ['If you could enter a storybook, which one would you choose?','Describe a character you would meet and what you would do.','What is one thing everyone can do to protect the Earth?','Suggest a small action and explain why it matters.']
 ];
-const defaults={version:1,title:'English Speaking Stars',school:'English Elite Class · 啟迪拔尖班',prep:30,speech:60,matches:topics.map((t,i)=>({round:i===5?'Final · Speak with confidence':'Round '+(i+1)+' · Speaking on the spot',a:{name:'Speaker A'+(i+1),school:'Primary 6 · English Elite Class',question:t[0],hint:t[1]},b:{name:'Speaker B'+(i+1),school:'Primary 6 · English Elite Class',question:t[2],hint:t[3]}}))};
+const defaults={version:1,title:'English Speaking Stars',school:'',prep:30,speech:60,matches:topics.map((t,i)=>({round:i===5?'Final · Speak with confidence':'Round '+(i+1)+' · Speaking on the spot',a:{name:'Speaker A'+(i+1),school:'Primary 6 · English Elite Class',question:t[0],hint:t[1]},b:{name:'Speaker B'+(i+1),school:'Primary 6 · English Elite Class',question:t[2],hint:t[3]}}))};
 function valid(c){return c&&c.version===1&&typeof c.title==='string'&&c.title.trim()&&c.title.length<=100&&typeof c.school==='string'&&c.school.length<=140&&Number.isInteger(c.prep)&&c.prep>=1&&c.prep<=3600&&Number.isInteger(c.speech)&&c.speech>=1&&c.speech<=3600&&Array.isArray(c.matches)&&c.matches.length>0&&c.matches.length<=200&&c.matches.every(m=>m&&typeof m.round==='string'&&m.round.trim()&&m.round.length<=100&&['a','b'].every(k=>m[k]&&['name','school','question','hint'].every(p=>typeof m[k][p]==='string')&&m[k].name.trim()&&m[k].question.trim()&&m[k].name.length<=100&&m[k].school.length<=140&&m[k].question.length<=1000&&m[k].hint.length<=500));}
 function readConfig(text){
   try{
     const value=JSON.parse(text);if(!valid(value))return null;
     if(value.title==='Young English Speakers Cup')value.title='English Speaking Stars';
+    if(value.school==='English Elite Class · 啟迪拔尖班')value.school='';
     const first=value.matches[0];
     const previous=[
       ['a','If you had a magic wand, what would you change in the world?','Think about a problem, your solution and who it would help.',0],
@@ -128,7 +129,7 @@ function moveMatch(delta){const next=matchIndex+delta;if(next<0||next>=config.ma
 function advancePhase(){if(drawState!=='done')return;const i=phaseOrder.indexOf(phase);if(i<phaseOrder.length-1)selectPhase(phaseOrder[i+1]);else moveMatch(1);}
 function render(){
   const m=config.matches[matchIndex],active=activeSpeaker(),isPrep=preparing(),started=drawState==='done',step=phaseOrder.indexOf(phase),firstTurn=step<2;
-  $('eventTitle').textContent=config.title;$('schoolTitle').textContent=config.school;document.title=config.title+' · '+config.school;$('roundTitle').textContent=m.round;
+  $('eventTitle').textContent=config.title;$('schoolTitle').textContent=config.school;$('schoolTitle').hidden=!config.school;document.title=config.school?config.title+' · '+config.school:config.title;$('roundTitle').textContent=m.round;
   $('draw').hidden=started;$('matchup').hidden=!started;$('turns').hidden=!started;
   ['a','b'].forEach(k=>{const s=k.toUpperCase(),visible=started&&k===active;
     $('name'+s).textContent=m[k].name;$('school'+s).textContent=m[k].school;
